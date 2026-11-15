@@ -34,6 +34,13 @@ fi
 PORT=$(grep -E '^[[:space:]]*PORT[[:space:]]*=' .env | tail -1 | cut -d= -f2 | tr -d '[:space:]"')
 PORT=${PORT:-3000}
 
+# 已经在后台自动运行了（install-autostart-mac.command）：直接打开网页
+if curl -fs -m 2 "http://localhost:$PORT/healthz" >/dev/null 2>&1; then
+  echo "程序已经在后台运行了，直接打开网页。"
+  open -a "Google Chrome" "http://localhost:$PORT" 2>/dev/null || open "http://localhost:$PORT"
+  exit 0
+fi
+
 # 服务器启动几秒后，用 Chrome 打开页面（没有 Chrome 就用默认浏览器）
 ( sleep 3; open -a "Google Chrome" "http://localhost:$PORT" 2>/dev/null || open "http://localhost:$PORT" ) &
 

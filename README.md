@@ -44,6 +44,21 @@
    - 黑色窗口不要关，关了程序就停了。
 3. 如果 Windows 提示"Windows 已保护你的电脑"，点「更多信息」→「仍要运行」。
 
+### 最省事：开机自动运行，以后只要打开网址
+
+不想每次都去文件夹里双击启动：先用上面的方法启动一次、确认能用，然后**双击一次**下面的文件：
+
+- Mac：`install-autostart-mac.command`
+- Windows：`install-autostart-windows.bat`
+
+之后每次开机登录，程序都会自动在后台运行（没有窗口）。要用的时候直接在浏览器打开 **http://localhost:3000**，建议加成书签。
+
+- **改了 `.env`，或者下载了新版本**：再双击一次上面的文件，就会换成新的设置 / 新版本。
+- **不想自动运行了**：双击 `uninstall-autostart-mac.command` / `uninstall-autostart-windows.bat`。
+- Mac 上程序会被复制到「资源库/Application Support/AI-aid-Listening-And-Answering」里运行（Mac 不允许后台程序读「文稿」「桌面」「下载」里的文件），网页上传的资料也存在那里；运行记录在「资源库/Logs/AI-aid-Listening-And-Answering.log」。
+- 已经在后台运行时，再双击 `start-mac.command` / `start-windows.bat` 也没关系，只会直接打开网页。
+- 开着不用时几乎不占资源，也不花钱：只有点「开始听」以后才会用到 Deepgram 和 Gemini。
+
 ## 二、使用
 
 ```bash

@@ -40,6 +40,14 @@ set "PORT=3000"
 for /f "usebackq tokens=1,* delims==" %%a in (".env") do if /i "%%a"=="PORT" set "PORT=%%b"
 set "PORT=%PORT: =%"
 
+rem Already running in the background (install-autostart-windows.bat)? Just open the page.
+curl -fs -m 2 http://localhost:%PORT%/healthz >nul 2>nul
+if not errorlevel 1 (
+  echo The assistant is already running in the background - opening the page.
+  start http://localhost:%PORT%
+  exit /b 0
+)
+
 rem Open the page a few seconds after the server starts.
 start "" cmd /c "timeout /t 3 >nul & start http://localhost:%PORT%"
 call npm start
