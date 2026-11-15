@@ -51,6 +51,7 @@ const els = {
   askInput: $("askInput"),
   toast: $("toast"),
   hintState: $("hintState"),
+  publicUrl: $("publicUrl"),
 };
 
 // ---------- 设置（保存在本机浏览器） ----------
@@ -1719,10 +1720,33 @@ els.pasteSave.addEventListener("click", async () => {
   await loadDocs();
 });
 
+// ---------- 外网网址（Cloudflare 隧道） ----------
+/** 隧道启动要几秒：网址还没出来就过一会儿再问 */
+async function showPublicUrl(cfg) {
+  if (!cfg?.tunnel) return;
+  if (!cfg.publicUrl) {
+    setTimeout(() => fetch("/api/config").then((r) => r.json()).then(showPublicUrl).catch(() => {}), 4000);
+    return;
+  }
+  els.publicUrl.hidden = false;
+  els.publicUrl.textContent = "🌐 " + cfg.publicUrl.replace(/^https:\/\//, "");
+  els.publicUrl.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(cfg.publicUrl);
+      toast("已复制外网网址，发到手机上打开，输入访问密码就能用。");
+    } catch {
+      toast(cfg.publicUrl, 15000);
+    }
+  };
+}
+
 // ---------- 初始化 ----------
 fetch("/api/config")
   .then((r) => r.json())
-  .then((cfg) => { serverConfig = cfg; })
+  .then((cfg) => {
+    serverConfig = cfg;
+    showPublicUrl(cfg);
+  })
   .catch(() => toast("连不上本机服务器，请确认已经运行 npm start。"))
   .finally(() => {
     loadSettings();

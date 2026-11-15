@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { WebSocketServer } from "ws";
 import { installAuth, isAuthed, passwordEnabled } from "./src/auth.js";
+import { startTunnel, tunnelEnabled, tunnelUrl } from "./src/tunnel.js";
 import { bridgeToDeepgram, deepgramEnabled } from "./src/deepgram.js";
 import { addDoc, deleteDoc, DocError, listDocs, MAX_TOTAL_CHARS, updateDoc } from "./src/docs.js";
 import { activeProvider, describeError, explainItems, streamHint, warmUp } from "./src/hint.js";
@@ -18,6 +19,11 @@ const LOCAL_HOSTS = ["127.0.0.1", "localhost", "::1"];
 if (!LOCAL_HOSTS.includes(HOST) && !passwordEnabled()) {
   console.error(`HOST=${HOST} 会让别人也能打开这个程序。请同时设置 APP_PASSWORD（访问密码）后再启动。`);
   process.exit(1);
+}
+// 隧道同样会让别人打开：没设密码就不开隧道（本机照常能用）
+const TUNNEL = tunnelEnabled() && passwordEnabled();
+if (tunnelEnabled() && !passwordEnabled()) {
+  console.error("\n[隧道] .env 里开了 TUNNEL，但没有设置 APP_PASSWORD（访问密码），为了不让别人用你的 API Key，这次没有开外网网址。\n");
 }
 
 const app = express();
@@ -35,6 +41,9 @@ app.get("/api/config", (_req, res) => {
     ai: activeProvider()?.name ?? null,
     // 页面用来检查后台是不是新版本（覆盖文件后没重启，后台还是旧的）
     features: ["diarize"],
+    // 隧道的外网网址，页面上显示出来方便在手机上打开
+    tunnel: TUNNEL,
+    publicUrl: TUNNEL ? tunnelUrl() : "",
   });
 });
 
@@ -53,7 +62,8 @@ app.post("/api/hint", async (req, res) => {
 
   res.writeHead(200, {
     "Content-Type": "text/plain; charset=utf-8",
-    "Cache-Control": "no-cache",
+    // no-transform：经过 Cloudflare 时不要压缩、缓冲，提示才能一个字一个字地马上出来
+    "Cache-Control": "no-cache, no-transform",
     "X-Accel-Buffering": "no",
   });
 
@@ -197,5 +207,6 @@ server.listen(PORT, HOST, () => {
   const ai = activeProvider();
   console.log(`  AI 提示:  ${ai ? ai.name + (ai.modelInfo ? " · " + ai.modelInfo() : "") : "未配置（请在 .env 填写 GEMINI_API_KEY）"}`);
   console.log(`  Deepgram: ${deepgramEnabled() ? "已配置" : "未配置（只能用浏览器自带识别）"}`);
-  console.log(`  访问密码: ${passwordEnabled() ? "已设置" : "未设置（只在本机使用时不需要）"}`);
+  console.log(`  访问密码: ${passwordEnabled() ? "已设置（本机打开不需要输入）" : "未设置（只在本机使用时不需要）"}`);
+  if (TUNNEL) startTunnel(PORT);
 });

@@ -24,6 +24,17 @@ if not exist .env (
   notepad .env
 )
 
+rem If TUNNEL=on in .env (public web address) and cloudflared is missing, install it with winget.
+findstr /r /i /c:"^ *TUNNEL *= *on" .env >nul 2>nul
+if not errorlevel 1 (
+  where cloudflared >nul 2>nul
+  if errorlevel 1 (
+    echo Installing cloudflared for the public web address, this only happens once...
+    winget install --id Cloudflare.cloudflared -e --accept-source-agreements --accept-package-agreements
+    echo If the public address does not appear, close this window and double-click start-windows.bat again.
+  )
+)
+
 rem Use PORT from .env if it is set (default 3000).
 set "PORT=3000"
 for /f "usebackq tokens=1,* delims==" %%a in (".env") do if /i "%%a"=="PORT" set "PORT=%%b"

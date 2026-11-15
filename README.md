@@ -125,7 +125,29 @@ npm start
 - **A− / A+**：调整字体大小。
 - 对方连续说话时，旧的提示会自动停止，换成根据最新内容的提示。
 
-## 放到网上用（手机、别的电脑也能打开）
+## 外网网址（Cloudflare 隧道）：程序在你电脑上运行，手机也能打开
+
+只在这台电脑上用：启动后打开 **http://localhost:3000**，在 Chrome 里加个书签就行，不需要下面这些。
+
+想让手机、别的电脑也能打开：用 Cloudflare 免费的隧道，给你电脑上的程序一个 `https://….trycloudflare.com` 网址。你的电脑要开着、程序要在运行。
+
+1. 打开项目文件夹里的 `.env`，加两行（密码自己定，长一点）：
+   ```
+   TUNNEL=on
+   APP_PASSWORD=你自己定的访问密码
+   ```
+2. 像平时一样双击 `start-mac.command` / `start-windows.bat` 启动。第一次会自动安装 cloudflared（Mac 用 Homebrew，Windows 用 winget；Windows 装完可能要关掉黑色窗口再双击一次）。
+   - Mac 没有 Homebrew 的话，到 <https://github.com/cloudflare/cloudflared/releases/latest> 下载 `cloudflared-arm64.pkg`（M 系列芯片）或 `cloudflared-amd64.pkg`（Intel）安装。
+3. 几秒后，终端里会显示 `外网网址: https://….trycloudflare.com`，网页左上角也会出现 🌐 网址，点一下就复制。发到手机上打开，输入访问密码就能用（登录保留 30 天）。
+
+说明：
+
+- **免费的快速隧道每次启动程序，网址都会变**。想要固定网址，需要一个托管在 Cloudflare 的域名：在 Cloudflare 后台「Zero Trust → Networks → Tunnels」新建一个隧道，「Public hostname」填你的网址（例如 `talk.你的域名.com`），服务填 `http://localhost:3000`；然后把后台给的令牌和网址写进 `.env`：`TUNNEL_TOKEN=…`、`PUBLIC_URL=https://talk.你的域名.com`。
+- 在这台电脑上用 `http://localhost:3000` 打开不需要输密码；只有从外网网址进来的要输。
+- 没设 `APP_PASSWORD` 时，程序不会开外网网址（免得别人用你的 API Key）。
+- 关掉程序（关掉终端 / 黑色窗口），外网网址也就打不开了。
+
+## 放到网上用（Render，电脑不用开着）
 
 用 [Render](https://render.com) 免费部署，得到一个 `https://….onrender.com` 网址。必须设置**访问密码**，不然别人拿到网址就能用你的 API Key。
 

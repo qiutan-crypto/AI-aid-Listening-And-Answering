@@ -20,6 +20,16 @@ if [ ! -f .env ]; then
   read -r -p "填好并保存后，按回车键继续..."
 fi
 
+# .env 里开了外网网址（TUNNEL=on）却还没装 cloudflared：用 Homebrew 装上
+if grep -Eiq '^[[:space:]]*TUNNEL[[:space:]]*=[[:space:]]*"?(on|1|true|yes)' .env && ! command -v cloudflared >/dev/null 2>&1; then
+  if command -v brew >/dev/null 2>&1; then
+    echo "正在安装 cloudflared（外网网址要用，只需要装一次）..."
+    brew install cloudflared
+  else
+    echo "外网网址需要 cloudflared，但这台 Mac 没有 Homebrew。请看 README「外网网址」一节的安装方法；这次只能在本机打开。"
+  fi
+fi
+
 # 读取 .env 里的 PORT（没有就用 3000）
 PORT=$(grep -E '^[[:space:]]*PORT[[:space:]]*=' .env | tail -1 | cut -d= -f2 | tr -d '[:space:]"')
 PORT=${PORT:-3000}

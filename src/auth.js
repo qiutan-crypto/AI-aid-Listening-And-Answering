@@ -27,9 +27,19 @@ function readCookie(req, name) {
   return "";
 }
 
+/**
+ * 在这台电脑上直接打开（http://localhost）的请求：不用密码。
+ * 经过 Cloudflare 隧道进来的请求虽然也是从本机的 cloudflared 发来的，但 Cloudflare 一定会加上 Cf-Connecting-Ip
+ */
+function isLocal(req) {
+  const ip = req.socket?.remoteAddress || "";
+  const loopback = ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+  return loopback && !req.headers["cf-connecting-ip"] && !req.headers["cf-ray"];
+}
+
 /** 这个请求（普通请求或 WebSocket 握手）有没有登录 */
 export function isAuthed(req) {
-  return !passwordEnabled() || sameText(readCookie(req, COOKIE), sessionToken());
+  return !passwordEnabled() || isLocal(req) || sameText(readCookie(req, COOKIE), sessionToken());
 }
 
 const loginPage = (error = "") => `<!doctype html>
