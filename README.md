@@ -125,6 +125,22 @@ npm start
 - **A− / A+**：调整字体大小。
 - 对方连续说话时，旧的提示会自动停止，换成根据最新内容的提示。
 
+## 放到网上用（手机、别的电脑也能打开）
+
+用 [Render](https://render.com) 免费部署，得到一个 `https://….onrender.com` 网址。必须设置**访问密码**，不然别人拿到网址就能用你的 API Key。
+
+1. 用 GitHub 账号登录 Render，点右上角 **New → Blueprint**。
+2. 选这个仓库 `AI-aid-Listening-And-Answering`，分支选 **`claude/gifted-noether-8garkp`**（`render.yaml` 在这个分支上）。
+3. 填三项：`APP_PASSWORD`（自己定一个访问密码，长一点）、`DEEPGRAM_API_KEY`、`GEMINI_API_KEY`，点 **Apply**。
+4. 等几分钟显示 **Live**，打开页面上方的网址，输入访问密码就能用。登录会保留 30 天。
+
+说明：
+
+- 免费版 15 分钟没人用会休眠，再打开时要等大约 1 分钟才能醒来，**打电话前先打开网页等它加载好**。
+- 免费版重启或休眠后，上传的「我的资料」会丢失（程序在 Render 上没有长期保存的硬盘）。面试前打开网页再上传一次；或者升级到付费版并加一块磁盘，把环境变量 `DATA_DIR` 设成磁盘的路径。「背景信息」存在你的浏览器里，不会丢。
+- 声音和对话文字会经过 Render 的服务器再转给 Deepgram 和 Gemini。
+- 在电脑上本地运行（`npm start`）不需要密码，和以前一样。
+
 ## 三、费用和隐私
 
 - Deepgram 按识别时长收费，新用户有免费额度。（没有 Deepgram 时也可以在设置里选「浏览器自带」识别，免费但没那么准。）

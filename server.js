@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { WebSocketServer } from "ws";
+import { installAuth, isAuthed, passwordEnabled } from "./src/auth.js";
 import { bridgeToDeepgram, deepgramEnabled } from "./src/deepgram.js";
 import { addDoc, deleteDoc, DocError, listDocs, MAX_TOTAL_CHARS, updateDoc } from "./src/docs.js";
 import { activeProvider, describeError, explainItems, streamHint, warmUp } from "./src/hint.js";
@@ -12,8 +13,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 // 默认只监听本机，避免别人从局域网访问你的 API Key
 const HOST = process.env.HOST || "127.0.0.1";
+const LOCAL_HOSTS = ["127.0.0.1", "localhost", "::1"];
+// 放到网上（监听所有网卡）却没设密码：拒绝启动，免得别人用你的 Key
+if (!LOCAL_HOSTS.includes(HOST) && !passwordEnabled()) {
+  console.error(`HOST=${HOST} 会让别人也能打开这个程序。请同时设置 APP_PASSWORD（访问密码）后再启动。`);
+  process.exit(1);
+}
 
 const app = express();
+// 部署在 Render 等平台时，前面有一层 HTTPS 代理
+app.set("trust proxy", 1);
+// 平台用来检查程序是否在运行，不需要登录
+app.get("/healthz", (_req, res) => res.send("ok"));
+installAuth(app, express);
 app.use(express.json({ limit: "2mb" }));
 app.use(express.static(path.join(here, "public")));
 
@@ -156,7 +168,7 @@ app.delete("/api/docs/:id", docRoute(async (req, res) => {
 }));
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: "/ws/stt" });
+const wss = new WebSocketServer({ server, path: "/ws/stt", verifyClient: ({ req }) => isAuthed(req) });
 wss.on("connection", (ws, req) => {
   if (!deepgramEnabled()) {
     ws.send(JSON.stringify({ type: "error", message: "服务器没有配置 DEEPGRAM_API_KEY" }));
@@ -185,4 +197,5 @@ server.listen(PORT, HOST, () => {
   const ai = activeProvider();
   console.log(`  AI 提示:  ${ai ? ai.name + (ai.modelInfo ? " · " + ai.modelInfo() : "") : "未配置（请在 .env 填写 GEMINI_API_KEY）"}`);
   console.log(`  Deepgram: ${deepgramEnabled() ? "已配置" : "未配置（只能用浏览器自带识别）"}`);
+  console.log(`  访问密码: ${passwordEnabled() ? "已设置" : "未设置（只在本机使用时不需要）"}`);
 });

@@ -1,0 +1,21 @@
+# Render 一键部署配置（https://render.com）。部署时会让你填下面 sync: false 的几项。
+services:
+  - type: web
+    name: ai-aid-listening
+    runtime: node
+    plan: free
+    branch: claude/gifted-noether-8garkp
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: APP_PASSWORD
+        sync: false
+      - key: DEEPGRAM_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
