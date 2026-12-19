@@ -8,8 +8,9 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ ! -d node_modules ]; then
-  echo "第一次运行，正在安装需要的组件..."
+# 第一次运行，或者新版本加了组件（package.json 比上次安装新）：安装
+if [ ! -d node_modules ] || [ package.json -nt node_modules/.package-lock.json ]; then
+  echo "正在安装需要的组件..."
   npm install || { read -r -p "安装失败，按回车键关闭..."; exit 1; }
 fi
 

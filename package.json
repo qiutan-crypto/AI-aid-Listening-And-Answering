@@ -16,6 +16,7 @@
     "@google/genai": "^2.24.0",
     "express": "^4.21.2",
     "mammoth": "^1.12.3",
+    "onnxruntime-node": "^1.31.1",
     "unpdf": "^1.8.1",
     "ws": "^8.18.0"
   }

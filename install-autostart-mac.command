@@ -19,7 +19,7 @@ if [ ! -f .env ]; then
   read -r -p "按回车键关闭..."
   exit 1
 fi
-if [ ! -d node_modules ]; then
+if [ ! -d node_modules ] || [ package.json -nt node_modules/.package-lock.json ]; then
   echo "正在安装需要的组件..."
   npm install || { read -r -p "安装失败，按回车键关闭..."; exit 1; }
 fi

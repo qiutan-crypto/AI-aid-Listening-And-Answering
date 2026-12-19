@@ -5,6 +5,7 @@ import express from "express";
 import { WebSocketServer } from "ws";
 import { installAuth, isAuthed, passwordEnabled } from "./src/auth.js";
 import { startTunnel, tunnelEnabled, tunnelUrl } from "./src/tunnel.js";
+import { deleteProfile, enroll, profileInfo, warmVoiceprint } from "./src/voiceprint.js";
 import { bridgeToDeepgram, deepgramEnabled } from "./src/deepgram.js";
 import { addDoc, deleteDoc, DocError, listDocs, MAX_TOTAL_CHARS, updateDoc } from "./src/docs.js";
 import { activeProvider, describeError, explainItems, streamHint, warmUp } from "./src/hint.js";
@@ -40,7 +41,7 @@ app.get("/api/config", (_req, res) => {
     deepgram: deepgramEnabled(),
     ai: activeProvider()?.name ?? null,
     // 页面用来检查后台是不是新版本（覆盖文件后没重启，后台还是旧的）
-    features: ["diarize"],
+    features: ["diarize", "voiceprint"],
     // 隧道的外网网址，页面上显示出来方便在手机上打开
     tunnel: TUNNEL,
     publicUrl: TUNNEL ? tunnelUrl() : "",
@@ -135,6 +136,30 @@ app.post("/api/explain", async (req, res) => {
   }
 });
 
+// ---------- 我的声音（声纹） ----------
+app.get("/api/voice", async (_req, res) => {
+  res.json(await profileInfo());
+});
+
+// 请求体是 16kHz 16bit 单声道 PCM 原始数据
+app.post("/api/voice", express.raw({ type: "application/octet-stream", limit: "20mb" }), async (req, res) => {
+  try {
+    const buf = req.body;
+    const pcm = new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length - (buf.length % 2)));
+    const info = await enroll(pcm);
+    console.log(`[声纹] 已保存你的声音样本（说话 ${info.seconds} 秒，一致性 ${info.selfCheck}）`);
+    res.json(info);
+  } catch (err) {
+    console.error("voice enroll error:", err);
+    res.status(400).json({ error: err.message || String(err) });
+  }
+});
+
+app.delete("/api/voice", async (_req, res) => {
+  await deleteProfile();
+  res.json({ ok: true });
+});
+
 // ---------- 我的资料 ----------
 function docRoute(handler) {
   return async (req, res) => {
@@ -186,7 +211,7 @@ wss.on("connection", (ws, req) => {
     return;
   }
   const query = new URL(req.url, "http://localhost").searchParams;
-  bridgeToDeepgram(ws, { diarize: query.get("diarize") === "1" });
+  bridgeToDeepgram(ws, { diarize: query.get("diarize") === "1", voice: query.get("voice") === "1" });
 });
 
 // 端口被占用等启动错误（WebSocketServer 会把同一个错误再转发一次，两处都要接住）
@@ -209,4 +234,5 @@ server.listen(PORT, HOST, () => {
   console.log(`  Deepgram: ${deepgramEnabled() ? "已配置" : "未配置（只能用浏览器自带识别）"}`);
   console.log(`  访问密码: ${passwordEnabled() ? "已设置（本机打开不需要输入）" : "未设置（只在本机使用时不需要）"}`);
   if (TUNNEL) startTunnel(PORT);
+  warmVoiceprint();
 });

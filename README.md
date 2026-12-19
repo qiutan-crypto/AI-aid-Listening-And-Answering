@@ -75,7 +75,11 @@ npm start
 | 当面和人说话 | Deepgram | 麦克风 |
 | 用电脑打电话（Zoom、Teams、Google Meet、WhatsApp 网页版、网络电话等） | **Deepgram** | 电脑声音 |
 
-- **智能区分说话人**（麦克风模式 + Deepgram，默认）：只有一个麦克风时，程序同时用几种线索判断是谁在说：
+- **我的声音（最准，推荐）**：在「设置 → 我的声音」点「🎙 录我的声音」，用平时打电话的音量读一段话（30 秒）。程序会算出你的「声纹」，通话中每句话确认后都和它比一比，像的就标成「我」，不用再按空格。
+  - 要用**和通话时同一个麦克风、同样的距离**录，周围安静，只能有你一个人说话。换了麦克风或者认得不准时，点「重录」。
+  - 声纹模型（约 26MB）第一次录的时候自动下载到项目的 `data/models` 文件夹，之后在你电脑上运行，声音不会发到别处。只保存声纹数字（`data/voice.json`），不保存录音。
+  - 很短的话（"Yes"、"OK"）也能认，但比长句容易出错；刚说完的临时字幕先按其它线索标，确认后会按声纹改正。
+- **智能区分说话人**（麦克风模式 + Deepgram，默认）：没录声音时，程序同时用几种线索判断是谁在说：
   1. **声音特征**：你对着电脑麦克风说话，声音大、频带宽；手机外放出来的声音被电话压缩过，几乎没有很低和很高的频率（面对面时对方离麦克风远，声音也小一些）。程序把听到的声音自动分成两组，再判断哪组是你。
   2. **你念的提示**：你照着右边的 AI 提示说出来的话，会被认出来是「我」，不会再给你自己的话生成提示；这些话也用来学习你的声音。
   3. **Deepgram 自动区分说话人**：Deepgram 给每个声音一个编号（字幕里的「声音1」「声音2」）。
@@ -196,6 +200,7 @@ npm start
 - `src/prompt.js`：给 AI 的提示词（一般对话 / 面试两种回答格式、用简单英文等规则），想调整 AI 的回答风格就改这里。
 - `src/docs.js`：「我的资料」的上传、文字提取（PDF 用 unpdf，Word 用 mammoth）和保存。
 - `src/ai/gemini.js`：调用 Gemini（通话中默认 `gemini-flash-lite-latest`、最少思考；回顾用 `gemini-flash-latest`）。
+- `src/voiceprint.js`：声纹（WeSpeaker ResNet34 模型 + onnxruntime-node，Kaldi fbank 特征在 JS 里算）；`src/deepgram.js` 留着最近两分钟的声音，给每段确认过的话标上和「我的声音」的相似度。
 - `public/speaker.js`：智能区分说话人（声音特征分组、认出照着提示念的话）；声音特征在 `public/pcm-worklet.js` 里按原始采样率每 20ms 算一次。
 - `src/ai/claude.js`：备用。没填 `GEMINI_API_KEY`、填了 `ANTHROPIC_API_KEY` 时改用 Claude。
 - `src/deepgram.js`：Deepgram 实时识别的 WebSocket 转发。

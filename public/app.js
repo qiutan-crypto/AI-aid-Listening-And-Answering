@@ -52,6 +52,15 @@ const els = {
   toast: $("toast"),
   hintState: $("hintState"),
   publicUrl: $("publicUrl"),
+  voiceRow: $("voiceRow"),
+  voiceStatus: $("voiceStatus"),
+  voiceRecord: $("voiceRecord"),
+  voiceDelete: $("voiceDelete"),
+  voicePanel: $("voicePanel"),
+  voiceLevel: $("voiceLevel"),
+  voiceTimer: $("voiceTimer"),
+  voiceStop: $("voiceStop"),
+  voiceCancel: $("voiceCancel"),
 };
 
 // ---------- 设置（保存在本机浏览器） ----------
@@ -113,6 +122,7 @@ function updateSettingsUi() {
   els.meMicRow.hidden = !system;
   // 电脑声音模式下「对方」「我」本来就是两路声音，不用区分
   els.speakerModeRow.hidden = system;
+  els.voiceRow.hidden = system || !deepgram || els.speakerMode.value !== "auto";
   const notes = [];
   if (!deepgram && system) {
     notes.push("⚠️ 浏览器自带识别只能听麦克风。要听电脑里的声音，请把「语音识别」改成 Deepgram。");
@@ -1185,6 +1195,8 @@ class DeepgramStream {
     this.media = media;
     this.smart = speaker === "auto" && smart;
     this.diarize = this.smart;
+    /** 用提前录好的「我的声音」（声纹）认人：服务器给每个确认过的词标上 vp（像不像我） */
+    this.useVoice = this.smart && voiceInfo.enrolled;
     /** 声音特征模型：分出两个声音，再判断哪个是我 */
     this.voice = this.smart ? new VoiceModel() : null;
     /** Deepgram 的说话人编号 → 多少证据说它是「我」/「对方」 */
@@ -1203,7 +1215,10 @@ class DeepgramStream {
 
   async start() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    this.ws = new WebSocket(`${proto}://${location.host}/ws/stt${this.diarize ? "?diarize=1" : ""}`);
+    const query = new URLSearchParams();
+    if (this.diarize) query.set("diarize", "1");
+    if (this.useVoice) query.set("voice", "1");
+    this.ws = new WebSocket(`${proto}://${location.host}/ws/stt${query.size ? "?" + query : ""}`);
     this.ws.binaryType = "arraybuffer";
     this.ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
@@ -1265,14 +1280,16 @@ class DeepgramStream {
       if (g && g.held === held && g.sp === sp && w.s - prevEnd < 0.35) {
         g.words.push(w.w);
         g.e = w.e;
+        if (w.vp != null) g.vps.push(w.vp);
       } else {
-        groups.push({ held, sp, words: [w.w], s: w.s, e: w.e });
+        groups.push({ held, sp, words: [w.w], s: w.s, e: w.e, vps: w.vp != null ? [w.vp] : [] });
       }
       prevEnd = w.e;
     }
     const suggestions = recentSuggestions();
     for (const g of groups) {
       g.text = g.words.join(" ");
+      g.vp = g.vps.length ? g.vps.reduce((a, b) => a + b, 0) / g.vps.length : null;
       g.echo = !g.held && looksLikeSuggestion(g.text, suggestions);
       g.v = this.voice?.vectorAt(g.s, g.e) ?? null;
       g.speaker = this.decide(g);
@@ -1293,8 +1310,9 @@ class DeepgramStream {
         last.e = g.e;
         last.auto ||= !g.held;
         last.echo ||= g.echo;
+        if (g.vp != null) last.vp = last.vp == null ? g.vp : Math.max(last.vp, g.vp);
       } else {
-        runs.push({ speaker: g.speaker, sp: g.sp, words: [...g.words], s: g.s, e: g.e, auto: !g.held, echo: g.echo });
+        runs.push({ speaker: g.speaker, sp: g.sp, words: [...g.words], s: g.s, e: g.e, auto: !g.held, echo: g.echo, vp: g.vp });
       }
     }
     // 这一段里没有出现的那一方：清掉它还没确认的临时文字，免得残留
@@ -1307,6 +1325,7 @@ class DeepgramStream {
       // 记下这行是自动判断的（不是按住空格），对调或重新判断时一起改
       if (r.auto) line.autoLabeled = true;
       if (r.echo) line.echo = true;
+      if (r.vp != null) line.vp = r.vp;
       if (r.sp !== null) {
         line.sp = r.sp;
         renderLine(line);
@@ -1323,6 +1342,8 @@ class DeepgramStream {
   decide(g) {
     if (g.held) return "me";
     let score = -0.3; // 什么都看不出来的时候算「对方」
+    // 声纹最可靠：同一个人一般在 0.3 以上，别人在 0.1 以下
+    if (g.vp != null) score += Math.max(-3, Math.min(3, (g.vp - 0.15) * 10));
     if (g.echo) score += 2.5;
     if (g.sp !== null) score += 1.5 * this.spLean(g.sp);
     if (this.voice) score += this.voice.score(g.v);
@@ -1340,7 +1361,7 @@ class DeepgramStream {
   }
 
   learn(g) {
-    const sure = g.held || g.echo;
+    const sure = g.held || g.echo || (g.vp != null && g.vp >= 0.3);
     this.voice?.add(g.v, sure);
     if (g.sp === null) return;
     this.seenSpeakers.add(g.sp);
@@ -1363,7 +1384,7 @@ class DeepgramStream {
     let changed = 0;
     for (const l of lines.slice(-40)) {
       if (!l.autoLabeled || !l.span) continue;
-      const g = { held: false, sp: l.sp ?? null, echo: Boolean(l.echo), v: this.voice.vectorAt(l.span.start, l.span.end) };
+      const g = { held: false, sp: l.sp ?? null, echo: Boolean(l.echo), vp: l.vp ?? null, v: this.voice.vectorAt(l.span.start, l.span.end) };
       const speaker = this.decide(g);
       if (speaker === l.speaker) continue;
       l.speaker = speaker;
@@ -1381,8 +1402,11 @@ class DeepgramStream {
     el.hidden = false;
     const ready = this.voice.ready();
     const mine = [...this.spVotes].filter(([sp]) => this.spLean(sp) > 0.3).map(([k]) => "声音" + (k + 1));
-    el.classList.toggle("ok", ready || mine.length > 0);
-    if (ready) {
+    el.classList.toggle("ok", this.useVoice || ready || mine.length > 0);
+    if (this.useVoice) {
+      el.textContent = "智能区分：按你录的声音认人 ✓";
+      el.title = "每句话确认后，会和你在「设置 → 我的声音」里录的声音比对";
+    } else if (ready) {
       el.textContent = `智能区分：已分清你和对方 ✓${mine.length ? `（你是${mine.join("、")}）` : ""}`;
       el.title = `声音特征分离度 ${this.voice.fit.sep.toFixed(1)}（${this.voice.fit.via === "label" ? "按你按空格 / 念提示时的声音学的" : "按音量和频带自动判断"}）`;
     } else if (this.noSpeakerInfo && this.seenSpeakers.size === 0 && !this.voice.fit) {
@@ -1542,8 +1566,8 @@ async function startListening() {
         els.diarizeStatus.hidden = true;
         if (smart && !serverConfig.features?.includes("diarize")) {
           toast("后台程序还是旧版本，自动区分说话人不会完全生效。请关掉程序重新启动（再双击 start-mac.command 或运行 npm start），然后刷新网页。", 15000);
-        } else if (smart) {
-          toast("智能区分说话人：先按住空格说一句英文，程序会更快学会你的声音。", 8000);
+        } else if (smart && !voiceInfo.enrolled) {
+          toast("智能区分说话人：在「设置 → 我的声音」里录一段你的声音，程序就能直接认出你；或者先按住空格说一句英文。", 10000);
         }
       }
     }
@@ -1720,6 +1744,109 @@ els.pasteSave.addEventListener("click", async () => {
   await loadDocs();
 });
 
+// ---------- 我的声音（提前录一段，通话中按声纹认出你） ----------
+let voiceInfo = { enrolled: false };
+let voiceRec = null;
+const VOICE_SECONDS = 30;
+
+async function loadVoice() {
+  try {
+    voiceInfo = await docApi("/api/voice");
+  } catch {}
+  renderVoice();
+}
+
+function renderVoice() {
+  const i = voiceInfo;
+  let text = i.enrolled
+    ? `已录好（说话 ${i.seconds} 秒，${new Date(i.createdAt).toLocaleDateString()}）。通话中会用它认出哪些话是你说的。`
+    : "还没录。录一段你的声音（30 秒），程序就能直接认出哪些话是你说的。";
+  if (i.enrolled && i.selfCheck != null && i.selfCheck < 0.4) text += " ⚠️ 录音里可能有别人的声音或噪声较大，建议重录。";
+  els.voiceStatus.textContent = text;
+  els.voiceRecord.textContent = i.enrolled ? "重录" : "🎙 录我的声音";
+  els.voiceDelete.hidden = !i.enrolled;
+}
+
+async function startVoiceRecording() {
+  if (listening) {
+    toast("请先点「■ 停止」，再录声音。");
+    return;
+  }
+  if (!serverConfig.features?.includes("voiceprint")) {
+    toast("后台程序还是旧版本。请重新启动程序（再双击 start-mac.command，或重新运行自动启动的安装），然后刷新网页。", 10000);
+    return;
+  }
+  try {
+    // 和通话时一样的麦克风、一样的设置，录出来的声音才对得上
+    const media = await getMic({ raw: true });
+    const rec = { media, chunks: [], samples: 0, started: Date.now() };
+    rec.ctx = await attachWorklet(media, (audio, peak) => {
+      const pcm = new Int16Array(audio);
+      rec.chunks.push(pcm);
+      rec.samples += pcm.length;
+      els.voiceLevel.style.width = Math.min(100, Math.sqrt(peak) * 140) + "%";
+    });
+    rec.timer = setInterval(() => {
+      const secs = Math.floor(rec.samples / SAMPLE_RATE);
+      els.voiceTimer.textContent = `${secs} / ${VOICE_SECONDS} 秒`;
+      if (secs >= VOICE_SECONDS) stopVoiceRecording(true);
+    }, 250);
+    voiceRec = rec;
+    els.voicePanel.hidden = false;
+    els.voiceRecord.disabled = true;
+  } catch (err) {
+    toast(err.name === "NotAllowedError" ? "没有拿到麦克风权限。" : "打不开麦克风：" + err.message, 8000);
+  }
+}
+
+async function stopVoiceRecording(save) {
+  const rec = voiceRec;
+  if (!rec) return;
+  voiceRec = null;
+  clearInterval(rec.timer);
+  try { rec.ctx.close(); } catch {}
+  for (const t of rec.media.getTracks()) t.stop();
+  mediaStreams = mediaStreams.filter((s) => s !== rec.media);
+  els.voicePanel.hidden = true;
+  els.voiceRecord.disabled = false;
+  if (!save) return;
+  const pcm = new Int16Array(rec.samples);
+  let pos = 0;
+  for (const c of rec.chunks) {
+    pcm.set(c, pos);
+    pos += c.length;
+  }
+  toast("正在分析你的声音…（第一次要下载声纹模型，约 26MB，可能要等一会儿）", 60000);
+  try {
+    const res = await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: pcm.buffer });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+    voiceInfo = data;
+    toast("已经记住你的声音了。下次点「开始听」时就会用它认出你。", 8000);
+  } catch (err) {
+    toast("没有保存成功：" + err.message, 12000);
+  }
+  renderVoice();
+}
+
+els.voiceRecord.addEventListener("click", startVoiceRecording);
+els.voiceStop.addEventListener("click", () => {
+  if (voiceRec && voiceRec.samples < SAMPLE_RATE * 10) {
+    toast("再多读一会儿，至少录 10 秒。", 4000);
+    return;
+  }
+  stopVoiceRecording(true);
+});
+els.voiceCancel.addEventListener("click", () => stopVoiceRecording(false));
+els.voiceDelete.addEventListener("click", async () => {
+  if (!confirm("删除你录的声音样本？")) return;
+  try {
+    await docApi("/api/voice", { method: "DELETE" });
+  } catch {}
+  voiceInfo = { enrolled: false };
+  renderVoice();
+});
+
 // ---------- 外网网址（Cloudflare 隧道） ----------
 /** 隧道启动要几秒：网址还没出来就过一会儿再问 */
 async function showPublicUrl(cfg) {
@@ -1751,6 +1878,7 @@ fetch("/api/config")
   .finally(() => {
     loadSettings();
     loadDocs();
+    loadVoice();
     loadMicDevices();
     if (!els.context.value) els.settings.hidden = false;
   });

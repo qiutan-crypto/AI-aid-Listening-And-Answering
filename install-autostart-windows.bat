@@ -15,7 +15,7 @@ if not exist .env (
   pause
   exit /b 1
 )
-if not exist node_modules (
+if not exist node_modules\onnxruntime-node (
   echo Installing dependencies...
   call npm install
   if errorlevel 1 (

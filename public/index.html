@@ -57,6 +57,22 @@
         <option value="hold">手动：我说话时按住空格</option>
       </select>
     </div>
+    <div class="row" id="voiceRow">
+      <label>我的声音</label>
+      <span id="voiceStatus" class="note voice-status"></span>
+      <button id="voiceRecord" type="button" class="secondary">🎙 录我的声音</button>
+      <button id="voiceDelete" type="button" class="ghost" hidden>删除</button>
+    </div>
+    <div id="voicePanel" class="voice-panel" hidden>
+      <p>请用<b>平时打电话的音量和姿势</b>（同一个麦克风、同样的距离），把下面这段话读出来。中文英文都可以，读不完可以重复读。周围要安静，<b>只能有你一个人说话</b>。读满 30 秒会自动完成。</p>
+      <blockquote>Hello, this is me. I am recording my voice so the assistant can tell when I am talking. I often talk on the phone with clients about their documents and deadlines. Could you please send me the files by Friday? Thank you very much, and have a nice day. One, two, three, four, five, six, seven, eight, nine, ten.</blockquote>
+      <div class="voice-controls">
+        <span class="meter voice-meter"><i id="voiceLevel"></i></span>
+        <span id="voiceTimer">0 秒</span>
+        <button id="voiceStop" type="button" class="primary">完成</button>
+        <button id="voiceCancel" type="button" class="ghost">取消</button>
+      </div>
+    </div>
     <div class="row" id="meMicRow">
       <label>我说的话</label>
       <label class="check"><input type="checkbox" id="meMic" checked /> 同时用麦克风识别我说的话</label>
